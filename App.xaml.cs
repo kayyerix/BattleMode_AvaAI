@@ -324,11 +324,11 @@ public partial class App : Application
 
         _report?.StopVoice();
         _report?.Dismiss();
-        overlay?.Abort();       // cancels the countdown + animations and closes the fullscreen window
+        overlay?.StandDown();   // cancels the countdown at once, then folds the window away
         _player?.Dismiss();     // player tidak muncul kosong
         Audio.StopAll();        // voice, sound effects and music
         if (_exiting) return;
-        Views.StopToast.Show();
+        Views.StopToast.Show(overlay != null ? 260 : 0);
         _ = AvaVoice.SpeakAsync(Lines.Stop);
     }
 

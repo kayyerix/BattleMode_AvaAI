@@ -18,14 +18,16 @@ namespace BattleMode.Views;
 
 public sealed class ReportWindow : Window
 {
-    private readonly StackPanel _root = new();
+    private readonly Window _side, _chat;
+    private readonly System.Windows.Shapes.Path _seconds = new() { Stroke = Brush("#5EE6D0"), StrokeThickness = 3,
+        StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
     private readonly TextBlock _weather = Text("Loading weather…", 14);
     private readonly StackPanel _agenda = new();
     private readonly TextBlock _answer = Text("", 14);
     private readonly TextBox _ask = new() { FontSize = 14, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Brush("#E8F6F5"), CaretBrush = Brush("#5EE6D0") };
     private readonly AvaEyes _eyes = new(64);
     private List<Item> _items = new();
-    private readonly TextBlock _clock = new() { FontSize = 44, FontWeight = FontWeights.Light, Foreground = Brush("#E8F6F5") },
+    private readonly TextBlock _clock = new() { FontSize = 40, FontWeight = FontWeights.Light, Foreground = Brush("#E8F6F5") },
         _power = Text("", 12, "#8FA9AD"), _next = Text("", 14, "#8FF2E2");
     private readonly System.Windows.Threading.DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _closed, _wanted;
@@ -40,35 +42,44 @@ public sealed class ReportWindow : Window
     public ReportWindow()
     {
         var area = SystemParameters.WorkArea;
-        Width = 340; SizeToContent = SizeToContent.Height; MaxHeight = area.Height - 32;
-        WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
-        Topmost = true; ShowInTaskbar = false; ShowActivated = false;
-        Left = area.Right - Width - 16; Top = area.Top + 16;
+        Setup(this, 360);
+        Left = area.Left + 24; Top = area.Top + 24;
 
-        // Satu panel, dibaca dari atas: waktu, agenda, Ava.
-        _clock.FontSize = 36;
-        var time = new StackPanel(); time.Children.Add(_clock); time.Children.Add(_power);
-        _weather.TextAlignment = TextAlignment.Right; _weather.FontSize = 12; _weather.VerticalAlignment = VerticalAlignment.Center;
-        var top = Columns(GridLength.Auto, time, _weather);
-        var agenda = new ScrollViewer { Content = _agenda, MaxHeight = 210, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        // Widget 1, kiri atas: agenda.
+        var agenda = new ScrollViewer { Content = _agenda, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Content = Card(Heading("Agenda"), _next, agenda);
 
-        _eyes.Height = 36; _eyes.Margin = new Thickness(0, 0, 10, 0);
-        var title = Heading("Ava"); title.VerticalAlignment = VerticalAlignment.Center;
-        var ava = Columns(GridLength.Auto, _eyes, title);
-        var close = Pill("✕", Dismiss); close.HorizontalAlignment = HorizontalAlignment.Right;
-        Grid.SetColumn(close, 1); ava.Children.Add(close);
-        var reply = new ScrollViewer { Content = _answer, MaxHeight = 180, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var input = new Border { Child = _ask, Background = Brush("#10202A"), BorderBrush = Brush("#1AFFFFFF"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 8),
-            ToolTip = "Type and press Enter, or hold Ctrl+Alt+J" };
+        // Widget 2, kanan atas: jam di dalam cincin detik, tanggal, cuaca.
+        _clock.HorizontalAlignment = HorizontalAlignment.Center; _clock.VerticalAlignment = VerticalAlignment.Center;
+        var dial = Hud.Orbit(176, _clock);
+        dial.Children.Add(_seconds);
+        _power.TextAlignment = _weather.TextAlignment = TextAlignment.Center;
+        _side = Satellite(240, Card(dial, _power, Line(), _weather));
+        _side.Left = area.Right - 264; _side.Top = area.Top + 24;
+
+        // Widget 3, kiri bawah: Ava.
+        _eyes.Height = 30; _eyes.HorizontalAlignment = HorizontalAlignment.Center; _eyes.VerticalAlignment = VerticalAlignment.Center;
+        var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        title.Children.Add(Heading("Ask Ava"));
+        title.Children.Add(Text("Type and press Enter, or hold Ctrl+Alt+J", 12, "#8FA9AD"));
+        var head = Columns(GridLength.Auto, Hud.Orbit(72, _eyes), title);
+        var close = Pill("✕", Dismiss); close.HorizontalAlignment = HorizontalAlignment.Right; close.VerticalAlignment = VerticalAlignment.Top;
+        close.Margin = new Thickness(0); Grid.SetColumn(close, 1); head.Children.Add(close);
+        var input = new Border { Child = _ask, Background = Brush("#10202A"), BorderBrush = Brush("#335EE6D0"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(16), Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 10, 0, 8) };
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         actions.Children.Add(Pill("Daily report", () => { var r = Briefing(_items, _problem != null, _rain); _answer.Text = r; Say(r); }));
         actions.Children.Add(Pill("Update calendar", () => _ = UpdateAsync()));
+        var reply = new ScrollViewer { Content = _answer, MaxHeight = 180, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        _chat = Satellite(360, Card(head, input, actions, reply));
+        _chat.Left = area.Left + 24;
+        // Agenda tidak boleh menabrak widget Ava di bawahnya.
+        _chat.SizeChanged += (_, _) => agenda.MaxHeight = Math.Max(90, area.Height - _chat.ActualHeight - 190);
 
-        Card(_root, 0, top, Line(), _next, agenda, Line(), ava, reply, input, actions);
         _tick.Tick += (_, _) => Tick();
-        Content = new ScrollViewer { Content = _root, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
-        WidgetDrag.Attach(this, "panel");
+        WidgetDrag.Attach(this, "agenda");
+        WidgetDrag.Attach(_side, "jam");
+        WidgetDrag.Attach(_chat, "ai", keepBottom: true);
         _ask.KeyDown += async (_, e) =>
         {
             if (e.Key != Key.Enter || string.IsNullOrWhiteSpace(_ask.Text)) return;
@@ -76,7 +87,8 @@ public sealed class ReportWindow : Window
             await SendAsync(q);
         };
         // Alt+F4 hanya menyembunyikan, supaya widget tetap siap.
-        Closing += (_, e) => { if (!_closed) { e.Cancel = true; Dismiss(); } };
+        foreach (var w in new[] { this, _side, _chat })
+            w.Closing += (_, e) => { if (!_closed) { e.Cancel = true; Dismiss(); } };
         var pulse = new DoubleAnimation(1, .65, TimeSpan.FromSeconds(1.2)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
         Timeline.SetDesiredFrameRate(pulse, 20);
         _next.BeginAnimation(OpacityProperty, pulse);
@@ -133,9 +145,15 @@ public sealed class ReportWindow : Window
         if (problem != null) _agenda.Children.Add(Text(problem, 12, "#8FA9AD"));
     }
 
-    private void SetOpacity(double value) { Opacity = value; }
-    private void ShowAll() { Show(); }
-    private void HideAll() { Hide(); }
+    private void SetOpacity(double value) { Opacity = value; _side.Opacity = value; _chat.Opacity = value; }
+    private void ShowAll() { Show(); _side.Show(); _chat.Show(); }
+    private void HideAll() { Hide(); _side.Hide(); _chat.Hide(); }
+
+    private int _motion; // membatalkan penyembunyian kalau widget dibuka lagi selagi animasi keluar
+
+    /// <summary>Tiap widget muncul / pergi dari sisinya sendiri, berurutan.</summary>
+    private (Window Window, Point Origin)[] Widgets => new[]
+        { ((Window)this, new Point(0, 0)), (_side, new Point(1, 0)), (_chat, new Point(0, 1)) };
 
     /// <summary>Render sekali secara tak terlihat supaya tampilan pertama tidak tersendat.</summary>
     public async void Prewarm()
@@ -161,8 +179,11 @@ public sealed class ReportWindow : Window
     public async void Open(bool speak)
     {
         _wanted = true;
+        _motion++;
         Tick(); _tick.Start();
         SetOpacity(1); ShowAll();
+        var delay = 0;
+        foreach (var (w, origin) in Widgets) { Hud.Reveal((FrameworkElement)w.Content, origin, delay); delay += 110; }
         var turn = _turn;
         await _local;
         _eyes.Emotion = _rain ? Mood.Serious : Mood.Happy;
@@ -172,11 +193,15 @@ public sealed class ReportWindow : Window
     }
 
     /// <summary>Sembunyikan saja: suara AI tetap terdengar.</summary>
-    public void Dismiss()
+    public async void Dismiss()
     {
+        if (!_wanted) return;
         _wanted = false;
         _tick.Stop();
-        HideAll();
+        var id = ++_motion;
+        foreach (var (w, origin) in Widgets) Hud.Conceal((FrameworkElement)w.Content, origin);
+        await Task.Delay(280);
+        if (id == _motion && !_closed) HideAll();
     }
 
     public void StopVoice()
@@ -193,7 +218,7 @@ public sealed class ReportWindow : Window
         _closed = true; _wanted = false;
         _tick.Stop(); _data.Stop();
         StopVoice();
-        Close();
+        _side.Close(); _chat.Close(); Close();
     }
 
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
@@ -286,7 +311,21 @@ public sealed class ReportWindow : Window
         }
     }
 
-    public void FocusAsk() { Activate(); _ask.Focus(); }
+    public void FocusAsk() { _chat.Activate(); _ask.Focus(); }
+
+    private static void Setup(Window w, double width)
+    {
+        w.Width = width; w.SizeToContent = SizeToContent.Height; w.WindowStyle = WindowStyle.None;
+        w.AllowsTransparency = true; w.Background = Brushes.Transparent; w.Topmost = true; w.ShowInTaskbar = false;
+        w.ShowActivated = false; w.FontFamily = new FontFamily("Bahnschrift, Segoe UI");
+    }
+
+    private static Window Satellite(double width, UIElement content)
+    {
+        var w = new Window { Content = content };
+        Setup(w, width);
+        return w;
+    }
 
     private static Grid Columns(GridLength first, UIElement left, UIElement right)
     {
@@ -336,6 +375,7 @@ public sealed class ReportWindow : Window
     {
         var now = DateTime.Now;
         _clock.Text = now.ToString("HH:mm");
+        _seconds.Data = Hud.Arc(88, 86, now.Second / 60.0);
         var english = System.Globalization.CultureInfo.InvariantCulture;
         var level = System.Windows.Forms.SystemInformation.PowerStatus.BatteryLifePercent;
         var date = now.ToString("dddd, dd MMM", english);
@@ -407,14 +447,14 @@ public sealed class ReportWindow : Window
         grid.Children.Add(time);
         grid.Children.Add(body);
         return new Border { Child = grid, BorderBrush = Brush(color), BorderThickness = new Thickness(3, 0, 0, 0),
-            Background = Brush("#10202A"), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 4, 0, 4) };
+            Background = Brush("#10202A"), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 4, 0, 4) };
     }
 
-    private void Card(StackPanel target, double from, params UIElement[] children)
+    private static Border Card(params UIElement[] children)
     {
         var panel = new StackPanel();
         foreach (var c in children) panel.Children.Add(c);
-        target.Children.Add(Hud.Frame(panel, 0, reveal: false));
+        return Hud.Panel(panel);
     }
 
     private static SolidColorBrush Brush(string hex) => new((Color)ColorConverter.ConvertFromString(hex));

@@ -106,7 +106,7 @@
             <TextBlock x:Name="MusicValue" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
 
-        <TextBlock Text="MUSIC FILE (your own copy of Back in Black)" Style="{StaticResource Section}"/>
+        <TextBlock Text="MUSIC FILE (your own intro song)" Style="{StaticResource Section}"/>
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>

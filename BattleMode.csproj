@@ -15,6 +15,9 @@
     <StartupObject>BattleMode.Program</StartupObject>
     <PublishReadyToRun>true</PublishReadyToRun> <!-- precompiled: faster cold start -->
     <Product>BATTLE MODE</Product>
+    <Authors>kayyerix</Authors>
+    <Company>kayyerix</Company>
+    <Copyright>Copyright (c) 2026 kayyerix</Copyright>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>

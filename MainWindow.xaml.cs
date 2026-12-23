@@ -19,7 +19,12 @@ public partial class MainWindow : Window
     private readonly CountdownService _countdown = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly string _stopKey;
-    private bool _closed, _done;
+    private bool _closed, _done, _activated;
+    private const int BarCount = 41, GapFrom = 13, GapTo = 27; // bilah tengah memberi ruang angka
+    private readonly ScaleTransform[] _bars = new ScaleTransform[BarCount];
+    private readonly OutputMeter _meter = new();
+    private readonly System.Windows.Threading.DispatcherTimer _wave = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private double _loudest = 0.05, _phase;
     private readonly Views.AvaEyes _eyes = new(112);
 
     public event EventHandler? EmergencyRequested;
@@ -38,6 +43,9 @@ public partial class MainWindow : Window
         Detail.Text = warning ?? $"{stopKey} to cancel";
         CountText.Text = settings.CountdownSeconds.ToString();
         DrawArc(1);
+        Shell.Background = Views.Hud.Glass();
+        RingHost.Children.Insert(0, Views.Hud.Orbit(256));
+        BuildWave();
         EyeHost.Child = _eyes;
         _eyes.Set(Views.Mood.Asleep);
     }
@@ -45,7 +53,11 @@ public partial class MainWindow : Window
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         Activate();
-        Animate(Unfold, ScaleTransform.ScaleYProperty, 1, 0.45);
+        var open = new BackEase { Amplitude = .3, EasingMode = EasingMode.EaseOut };
+        Unfold.BeginAnimation(ScaleTransform.ScaleXProperty, Views.Hud.Anim(1, 520, 0, open));
+        Unfold.BeginAnimation(ScaleTransform.ScaleYProperty, Views.Hud.Anim(1, 460));
+        Stage.BeginAnimation(OpacityProperty, Views.Hud.Anim(1, 350, 280));
+        _wave.Start();
         _ = WakeAsync();
         _ = RunSequenceAsync();
     }
@@ -56,7 +68,7 @@ public partial class MainWindow : Window
         foreach (var (mood, text, ms) in new[] { (Views.Mood.Asleep, "Waking up", 700), (Views.Mood.Curious, "Checking your agenda", 1100),
             (Views.Mood.Thinking, "Warming up my voice", 1100), (Views.Mood.Determined, "Get ready, Sir", 1600) })
         {
-            if (_closed || Bars.Visibility == Visibility.Visible) return;
+            if (_closed || _done || _activated) return;
             _eyes.Set(mood); Detail.Text = text;
             await Task.Delay(ms);
         }
@@ -73,6 +85,7 @@ public partial class MainWindow : Window
     private void Window_Closed(object? sender, EventArgs e)
     {
         _closed = true;
+        _wave.Stop();
         _cts.Cancel();
         if (!_done) AvaVoice.Stop();
         _audio.SetDucked(false);
@@ -81,6 +94,25 @@ public partial class MainWindow : Window
     public void Abort()
     {
         if (!_closed) Close();
+    }
+
+    /// <summary>Ctrl+Alt+X: semua berhenti seketika, lalu jendela menciut ke arah kapsul "Standing by".</summary>
+    public async void StandDown()
+    {
+        if (_closed || !IsHitTestVisible) return;
+        IsHitTestVisible = false;
+        _done = true; // suara "Standing by" tidak boleh ikut dipotong saat jendela ditutup
+        _cts.Cancel();
+        AvaVoice.Stop();
+        _wave.Stop();
+        _eyes.Set(Views.Mood.Asleep);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        Stage.BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 200));
+        Unfold.BeginAnimation(ScaleTransform.ScaleXProperty, Views.Hud.Anim(.55, 340, 60, ease));
+        Unfold.BeginAnimation(ScaleTransform.ScaleYProperty, Views.Hud.Anim(.17, 340, 60, ease));
+        BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 180, 250));
+        await Task.Delay(450);
+        Abort();
     }
 
     private async Task RunSequenceAsync()
@@ -110,10 +142,16 @@ public partial class MainWindow : Window
 
             if (_settings.VoiceEnabled && !voiceStarted) _ = AnnounceAsync(ct);
 
+            int shown = -1;
             _countdown.Frame += (_, remaining, fraction) =>
             {
                 DrawArc(1 - fraction);
+                if (remaining == shown) return;
+                shown = remaining;
                 CountText.Text = remaining.ToString();
+                var pop = new DoubleAnimation(1.3, 1, TimeSpan.FromMilliseconds(320)) { EasingFunction = new CubicEase() };
+                CountScale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+                CountScale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
             };
 
             bool finished = await _countdown.RunAsync(total, ct);
@@ -146,11 +184,7 @@ public partial class MainWindow : Window
 
             await Task.Delay(TimeSpan.FromSeconds(hold), ct);
 
-            Animate(Unfold, ScaleTransform.ScaleYProperty, 0, 0.35);
-            await Task.Delay(450, ct);
-            _done = true;
-            Completed?.Invoke(this, EventArgs.Empty);
-            Close();
+            await HandOffAsync(ct);
         }
         catch (OperationCanceledException)
         {
@@ -161,6 +195,22 @@ public partial class MainWindow : Window
             Logger.Error("Activation sequence failed.", ex);
             if (!_closed) Close(); // never leave a fullscreen window stuck on screen
         }
+    }
+
+    /// <summary>Panel menciut jadi seukuran player, lalu player mengambil alih di posisi yang sama.</summary>
+    private async Task HandOffAsync(CancellationToken ct)
+    {
+        _wave.Stop();
+        Stage.BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 200));
+        await Task.Delay(180, ct);
+        Shell.CornerRadius = new CornerRadius(28);
+        Island.BeginAnimation(HeightProperty, Views.Hud.Anim(196, 420, 0, new CubicEase { EasingMode = EasingMode.EaseInOut }));
+        await Task.Delay(430, ct);
+        _done = true;
+        Completed?.Invoke(this, EventArgs.Empty);
+        BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 320));
+        await Task.Delay(340, ct);
+        Close();
     }
 
     private async Task AnnounceAsync(CancellationToken ct)
@@ -179,49 +229,74 @@ public partial class MainWindow : Window
     private bool StartVoice() => _audio.PlayVoice(_settings.VoiceVolume);
 
     /// <summary>Ring showing the share of time left (1 = full).</summary>
-    private void DrawArc(double left)
+    private void DrawArc(double left) => Arc.Data = Views.Hud.Arc(128, 126, left);
+
+    private void BuildWave()
     {
-        const double c = 125, r = 121;
-        double a = Math.Clamp(left, 0, 0.999) * 2 * Math.PI;
-        var figure = new PathFigure { StartPoint = new Point(c, c - r) };
-        figure.Segments.Add(new ArcSegment(new Point(c + r * Math.Sin(a), c - r * Math.Cos(a)),
-            new Size(r, r), 0, a > Math.PI, SweepDirection.Clockwise, true));
-        Arc.Data = new PathGeometry(new[] { figure });
+        for (int i = 0; i < BarCount; i++)
+        {
+            var scale = _bars[i] = new ScaleTransform(1, .08);
+            Wave.Children.Add(new Rectangle
+            {
+                Width = 4, Height = 56, RadiusX = 2, RadiusY = 2, Margin = new Thickness(2.5, 0, 2.5, 0), Fill = Arc.Stroke,
+                VerticalAlignment = VerticalAlignment.Center, RenderTransform = scale, RenderTransformOrigin = new Point(.5, .5),
+                Opacity = i > GapFrom - 1 && i < GapTo + 1 ? 0 : 1
+            });
+        }
+        _wave.Tick += (_, _) => DrawWave();
     }
 
-    /// <summary>The island grows and the ring turns into equalizer bars (moving only if music plays).</summary>
+    /// <summary>Gelombang simetris dari tengah; mengikuti keras suara, atau berdenyut pelan saat hening.</summary>
+    private void DrawWave()
+    {
+        double peak = _audio.IsMusicPlaying ? _meter.Peak : 0;
+        _loudest = Math.Max(Math.Max(peak, _loudest * 0.995), 0.05);
+        double level = peak / _loudest;
+        _phase += 0.18;
+        for (int i = 0; i < BarCount; i++)
+        {
+            double d = Math.Abs(i - BarCount / 2) / (BarCount / 2.0); // 0 tengah, 1 ujung
+            double ripple = 0.5 + 0.5 * Math.Sin(_phase - d * 9);
+            double target = 0.08 + (1 - 0.7 * d) * (0.14 * ripple + 0.78 * level * level * (0.4 + 0.6 * ripple));
+            _bars[i].ScaleY = Math.Max(target, _bars[i].ScaleY * 0.84);
+        }
+    }
+
+    /// <summary>Hitung mundur habis: gelombang kejut, angka lenyap, gelombang menyatu di tengah.</summary>
     private void ShowActivated(bool music)
     {
-        CountText.Visibility = Visibility.Collapsed;
-        Bars.Visibility = Visibility.Visible;
-        double[] heights = { 14, 26, 20, 30, 16 };
-        for (int i = 0; i < heights.Length; i++)
-        {
-            var bar = new Rectangle { Width = 4, Height = heights[i], Margin = new Thickness(1, 0, 1, 0),
-                RadiusX = 2, RadiusY = 2, Fill = Arc.Stroke, VerticalAlignment = VerticalAlignment.Center };
-            Bars.Children.Add(bar);
-            if (music)
-                Animate(bar, HeightProperty, 6, 0.28 + i * 0.07, true);
-        }
-        Unfold.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(1, 1.08, TimeSpan.FromMilliseconds(160)) { AutoReverse = true });
+        _activated = true;
+        DrawArc(1);
+        Arc.Stroke = Views.Hud.B("#C9FFF5");
+
+        Shockwave(Shock1, 0);
+        Shockwave(Shock2, 140);
+
+        CountText.BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 220));
+        CountScale.BeginAnimation(ScaleTransform.ScaleXProperty, Views.Hud.Anim(2, 260));
+        CountScale.BeginAnimation(ScaleTransform.ScaleYProperty, Views.Hud.Anim(2, 260));
+        for (int i = GapFrom; i <= GapTo; i++)
+            Wave.Children[i].BeginAnimation(OpacityProperty, Views.Hud.Anim(1, 200, 160 + Math.Abs(i - BarCount / 2) * 30));
+        if (music) _loudest = 0.05;
+
+        var punch = new DoubleAnimation(1, 1.04, TimeSpan.FromMilliseconds(150)) { AutoReverse = true };
+        Unfold.BeginAnimation(ScaleTransform.ScaleXProperty, punch);
+        Unfold.BeginAnimation(ScaleTransform.ScaleYProperty, punch);
+
         Title.Text = "Battle mode active";
-        Title.FontSize = 30;
         Detail.Text = $"Initialization complete. {_stopKey} stops the music.";
-        Animate(Island, WidthProperty, 600, 0.45);
-        Animate(Island, HeightProperty, 450, 0.45);
+        Title.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(380)));
+        Detail.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(520)));
         _eyes.Set(Views.Mood.Excited);
     }
 
-    private static void Animate(IAnimatable target, DependencyProperty property, double to, double seconds, bool loop = false)
+    private static void Shockwave(Ellipse ring, double delay)
     {
-        var animation = new DoubleAnimation(to, TimeSpan.FromSeconds(seconds))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-        if (loop)
-        {
-            animation.AutoReverse = true;
-            animation.RepeatBehavior = RepeatBehavior.Forever;
-        }
-        target.BeginAnimation(property, animation);
+        var scale = new ScaleTransform(1, 1);
+        ring.RenderTransform = scale;
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, Views.Hud.Anim(1.35, 650, delay));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, Views.Hud.Anim(1.35, 650, delay));
+        ring.BeginAnimation(OpacityProperty, new DoubleAnimation(.9, 0, TimeSpan.FromMilliseconds(650))
+            { BeginTime = TimeSpan.FromMilliseconds(delay) });
     }
 }

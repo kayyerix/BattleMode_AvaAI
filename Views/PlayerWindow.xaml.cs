@@ -27,6 +27,7 @@ public partial class PlayerWindow : Window
         Action<double> changeVolume)
     {
         InitializeComponent();
+        Card.Background = Hud.Glass();
         _audio = audio;
         Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - Width) / 2;
         Top = SystemParameters.WorkArea.Top;
@@ -74,11 +75,14 @@ public partial class PlayerWindow : Window
 
     private void Animate(double from, double to, Action? done = null)
     {
-        var animation = new DoubleAnimation(from, to, TimeSpan.FromSeconds(0.35))
-            { EasingFunction = new BackEase { EasingMode = to > from ? EasingMode.EaseOut : EasingMode.EaseIn } };
-        if (done != null) animation.Completed += (_, _) => done();
-        Pop.BeginAnimation(ScaleTransform.ScaleXProperty, animation.Clone());
-        Pop.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+        var ease = new CubicEase { EasingMode = to > from ? EasingMode.EaseOut : EasingMode.EaseIn };
+        var fade = new DoubleAnimation(from, to, TimeSpan.FromSeconds(0.32)) { EasingFunction = ease };
+        // hanya membesar sedikit, supaya menyambung dengan panel intro yang menciut di posisi ini
+        var grow = new DoubleAnimation(.9 + .1 * from, .9 + .1 * to, TimeSpan.FromSeconds(0.32)) { EasingFunction = ease };
+        if (done != null) fade.Completed += (_, _) => done();
+        Pop.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        Pop.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+        Card.BeginAnimation(OpacityProperty, fade);
     }
 
     private void Seek_Click(object sender, MouseButtonEventArgs e)

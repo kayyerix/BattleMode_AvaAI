@@ -7,66 +7,85 @@ using System.Windows.Shapes;
 
 namespace BattleMode.Views;
 
-/// <summary>HUD shapes and motion, inspired by the assembling frames of Arwes. Animates transforms and opacity only.</summary>
+/// <summary>Bahasa desain bersama: kaca gelap membulat, cincin berputar, dan gerak masuk / keluar.</summary>
 internal static class Hud
 {
-    private static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-    private static SolidColorBrush B(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
+    public static SolidColorBrush B(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
 
-    private static DoubleAnimation To(double from, double to, double ms, double delay) => new(from, to, TimeSpan.FromMilliseconds(ms))
-        { BeginTime = TimeSpan.FromMilliseconds(delay), EasingFunction = Ease, FillBehavior = FillBehavior.HoldEnd };
-
-    /// <summary>Cut-corner panel: opens from a thin line, then corner accents and content come in.</summary>
-    public static FrameworkElement Frame(UIElement content, double delay, bool reveal = true)
+    public static Brush Glass() => new RadialGradientBrush
     {
-        var shape = new Path { Fill = B("#EB0B1218"), Stroke = B("#445EE6D0"), StrokeThickness = 1 };
-        var accent = new Path { Stroke = B("#5EE6D0"), StrokeThickness = 2.5 };
-        var body = new Border { Child = content, Padding = new Thickness(18), Opacity = 0 };
-        var grid = new Grid { Margin = new Thickness(0, 0, 0, 12), Opacity = 0 };
-        grid.Children.Add(shape); grid.Children.Add(accent); grid.Children.Add(body);
-        grid.SizeChanged += (_, e) =>
-        {
-            double w = e.NewSize.Width - 2, h = e.NewSize.Height - 2;
-            if (w < 40 || h < 40) return;
-            shape.Data = Geometry.Parse(FormattableString.Invariant($"M18,1 L{w},1 L{w},{h - 18} L{w - 18},{h} L1,{h} L1,18 Z"));
-            accent.Data = Geometry.Parse(FormattableString.Invariant($"M1,44 L1,18 L18,1 L72,1 M{w},{h - 44} L{w},{h - 18} L{w - 18},{h} L{w - 72},{h}"));
-        };
-        var scale = new ScaleTransform(1, reveal ? .02 : 1);
-        if (!reveal) { grid.Opacity = 1; body.Opacity = 1; }
-        grid.RenderTransform = scale;
-        grid.RenderTransformOrigin = new Point(.5, .5);
-        grid.Loaded += (_, _) =>
-        {
-            if (reveal)
-            {
-                grid.BeginAnimation(UIElement.OpacityProperty, To(0, 1, 120, delay));
-                scale.BeginAnimation(ScaleTransform.ScaleYProperty, To(.02, 1, 420, delay + 80));
-                body.BeginAnimation(UIElement.OpacityProperty, To(0, 1, 300, delay + 380));
-            }
-            var glow = new DoubleAnimation(1, .35, TimeSpan.FromSeconds(2.4)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
-            Timeline.SetDesiredFrameRate(glow, 20);
-            accent.BeginAnimation(UIElement.OpacityProperty, glow);
-        };
+        Center = new Point(.5, .2), GradientOrigin = new Point(.5, .2), RadiusX = .9, RadiusY = .9,
+        GradientStops = { new GradientStop(Color.FromArgb(0xF5, 0x12, 0x30, 0x3A), 0), new GradientStop(Color.FromArgb(0xF5, 0x0B, 0x12, 0x18), 1) }
+    };
+
+    public static Border Panel(UIElement content) => new()
+    {
+        Child = content, Padding = new Thickness(20, 16, 20, 18), CornerRadius = new CornerRadius(28),
+        Background = Glass(), BorderBrush = B("#445EE6D0"), BorderThickness = new Thickness(1)
+    };
+
+    /// <summary>Cincin luar samar dan dua cincin putus-putus yang berputar berlawanan, dengan isi di tengah.</summary>
+    public static Grid Orbit(double size, UIElement? center = null)
+    {
+        var grid = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center };
+        grid.Children.Add(new Ellipse { Stroke = B("#225EE6D0"), StrokeThickness = 2 });
+        grid.Children.Add(Spinner(size * .07, "#665EE6D0", new DoubleCollection { 24, 12, 4, 12 }, 14, 1));
+        grid.Children.Add(Spinner(size * .14, "#335AA9FF", new DoubleCollection { 2, 8 }, 22, -1));
+        if (center != null) grid.Children.Add(center);
         return grid;
     }
 
-    /// <summary>Two counter-rotating dashed rings around a glowing core.</summary>
-    public static FrameworkElement Core(double size)
+    public static Ellipse Spinner(double inset, string color, DoubleCollection dash, double seconds, int direction)
     {
-        var grid = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Right };
-        void Ring(double d, string color, double dash, double seconds, int direction)
+        var spin = new RotateTransform();
+        var ring = new Ellipse { Margin = new Thickness(inset), Stroke = B(color), StrokeThickness = 1.5, StrokeDashArray = dash,
+            RenderTransform = spin, RenderTransformOrigin = new Point(.5, .5) };
+        var turn = new DoubleAnimation(0, 360 * direction, TimeSpan.FromSeconds(seconds)) { RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(turn, 30);
+        spin.BeginAnimation(RotateTransform.AngleProperty, turn);
+        return ring;
+    }
+
+    /// <summary>Busur searah jarum jam dari jam 12; fraction 0..1.</summary>
+    public static Geometry Arc(double center, double radius, double fraction)
+    {
+        double a = Math.Clamp(fraction, 0, 0.999) * 2 * Math.PI;
+        var figure = new PathFigure { StartPoint = new Point(center, center - radius) };
+        figure.Segments.Add(new ArcSegment(new Point(center + radius * Math.Sin(a), center - radius * Math.Cos(a)),
+            new Size(radius, radius), 0, a > Math.PI, SweepDirection.Clockwise, true));
+        return new PathGeometry(new[] { figure });
+    }
+
+    public static DoubleAnimation Anim(double to, double ms, double delay = 0, IEasingFunction? ease = null) =>
+        new(to, TimeSpan.FromMilliseconds(ms))
         {
-            var spin = new RotateTransform();
-            grid.Children.Add(new Ellipse { Width = d, Height = d, Stroke = B(color), StrokeThickness = 2,
-                StrokeDashArray = new DoubleCollection { dash, 3 }, RenderTransform = spin, RenderTransformOrigin = new Point(.5, .5) });
-            var turning = new DoubleAnimation(0, 360 * direction, TimeSpan.FromSeconds(seconds)) { RepeatBehavior = RepeatBehavior.Forever };
-            Timeline.SetDesiredFrameRate(turning, 30);
-            spin.BeginAnimation(RotateTransform.AngleProperty, turning);
-        }
-        Ring(size, "#5EE6D0", 8, 9, 1);
-        Ring(size * .68, "#5AA9FF", 3, 6, -1);
-        grid.Children.Add(new Ellipse { Width = size * .3, Height = size * .3,
-            Fill = new RadialGradientBrush(Colors.White, Color.FromArgb(0, 94, 230, 208)) });
-        return grid;
+            BeginTime = TimeSpan.FromMilliseconds(delay),
+            EasingFunction = ease ?? new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+
+    /// <summary>Muncul dari tepi asalnya (origin) sambil membesar sedikit.</summary>
+    public static void Reveal(FrameworkElement element, Point origin, double delay = 0)
+    {
+        var scale = new ScaleTransform(.82, .82);
+        element.RenderTransform = scale;
+        element.RenderTransformOrigin = origin;
+        element.BeginAnimation(UIElement.OpacityProperty, null);
+        element.Opacity = 0;
+        element.BeginAnimation(UIElement.OpacityProperty, Anim(1, 280, delay));
+        var grow = Anim(1, 460, delay, new BackEase { Amplitude = .35, EasingMode = EasingMode.EaseOut });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+    }
+
+    /// <summary>Menciut ke tepi asalnya lalu memudar.</summary>
+    public static void Conceal(FrameworkElement element, Point origin, double delay = 0)
+    {
+        if (element.RenderTransform is not ScaleTransform scale || scale.IsFrozen)
+            element.RenderTransform = scale = new ScaleTransform(1, 1);
+        element.RenderTransformOrigin = origin;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+        element.BeginAnimation(UIElement.OpacityProperty, Anim(0, 240, delay, ease));
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, Anim(.82, 260, delay, ease));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(.82, 260, delay, ease));
     }
 }

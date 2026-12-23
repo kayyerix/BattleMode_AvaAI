@@ -30,7 +30,7 @@
         </Style>
     </Window.Resources>
 
-    <Border x:Name="Card" Margin="25" Padding="16" CornerRadius="18" Background="#F20A141B"
+    <Border x:Name="Card" Opacity="0" Margin="25" Padding="16" CornerRadius="28"
             BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" RenderTransformOrigin="0.5,0">
         <Border.Effect><DropShadowEffect x:Name="Glow" Color="#5EE6D0" BlurRadius="22" ShadowDepth="0"/></Border.Effect>
         <Border.RenderTransform><ScaleTransform x:Name="Pop"/></Border.RenderTransform>

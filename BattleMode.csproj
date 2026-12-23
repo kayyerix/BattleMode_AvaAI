@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Setup.ps1 overrides this with -p:TargetFramework=net8.0-windows / net9.0-windows if only an older SDK is installed. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms> <!-- only for the system tray NotifyIcon -->
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>BattleMode</AssemblyName>
+    <RootNamespace>BattleMode</RootNamespace>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <Version>4.0.0</Version>
+    <StartupObject>BattleMode.Program</StartupObject>
+    <PublishReadyToRun>true</PublishReadyToRun> <!-- precompiled: faster cold start -->
+    <Product>BATTLE MODE</Product>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Copy every asset (sound effects, icon, voice, music folder) next to the exe, including on publish. -->
+    <None Update="Assets\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2792.45" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="Ical.Net" Version="4.3.1" />
+    <PackageReference Include="PdfPig" Version="0.1.9" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="System.Speech" Version="10.0.0" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,30 @@
+SHORTCUT BATTLE MODE
+Ctrl+Alt+B      intro
+Ctrl+Alt+X      stop semua
+Ctrl+Alt+M      player
+Ctrl+Alt+R      tampil / sembunyi 3 widget (suara AI tetap jalan)
+Ctrl+Alt+J      Ava (tekan = ketik, tahan = bicara)
+Ctrl+Alt+N / P  lagu berikut / sebelumnya
+Ctrl+Alt+Space  pause
+
+VOLUME LAGU SAAT AI BICARA
+%APPDATA%\BattleModeData\settings.json > MusicDuckLevel (0.12 = 12%). Restart aplikasi.
+
+BUKA PENGATURAN KUNCI (.env)
+Tekan Win+R, tempel ini, lalu Enter:
+notepad "%APPDATA%\BattleModeData\battlemode.env"
+
+AVA MELIHAT LAYAR & FILE
+"What is on my screen?"  /  "Find my report file"  /  "Read notes.txt"  /  "Open Word"  /  "Open my proposal"
+Di battlemode.env: AVA_FOLDER=C:\Users\nama\Documents  (folder yang boleh dibaca)
+
+BINUSMAYA & OUTLOOK (klik kanan ikon tray)
+1. Login BINUSMAYA      login, buka LMS > Schedule, jendela menutup sendiri
+2. Ekspor jadwal (.ics) impor ke Outlook web: Calendar > Add calendar > Upload from file
+3. Hubungkan Outlook    otomatis; isi dulu OUTLOOK_CLIENT_ID= di battlemode.env
+
+Cara dapat OUTLOOK_CLIENT_ID: entra.microsoft.com > App registrations > New registration
+  - Account types: any organizational directory and personal Microsoft accounts
+  - Authentication > Allow public client flows: Yes
+  - API permissions > Microsoft Graph > Delegated > Calendars.ReadWrite
+  - Salin "Application (client) ID"

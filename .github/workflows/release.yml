@@ -1,0 +1,19 @@
+name: Build Setup.exe
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      VERSION: 4.0.${{ github.run_number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish BattleMode.csproj -c Release -r win-x64 --self-contained -o publish -p:Version=$env:VERSION
+      - run: dotnet tool install -g vpk --version 1.2.161
+      - run: vpk pack --packId BattleModeApp --packTitle BattleMode --packVersion $env:VERSION --packDir publish --mainExe BattleMode.exe --icon Assets\icon.ico
+      - run: gh release create "v$env:VERSION" (Get-ChildItem Releases).FullName --title "BattleMode $env:VERSION" --target $env:GITHUB_SHA

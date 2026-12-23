@@ -22,7 +22,15 @@ public static class Senses
     {
         var area = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
         using var full = new Bitmap(area.Width, area.Height);
-        using (var g = Graphics.FromImage(full)) g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+        var ui = System.Windows.Application.Current.Dispatcher;
+        ui.Invoke(() => Views.VoicePill.SetHidden(true));
+        try
+        {
+            await Task.Delay(120); // tunggu layar digambar ulang tanpa kapsul Ava
+            using var g = Graphics.FromImage(full);
+            g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+        }
+        finally { ui.Invoke(() => Views.VoicePill.SetHidden(false)); }
         // Diperkecil jadi JPEG supaya hemat kuota; tidak disimpan ke disk.
         int width = Math.Min(1280, area.Width);
         using var small = new Bitmap(full, width, area.Height * width / area.Width);

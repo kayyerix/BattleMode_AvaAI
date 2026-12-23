@@ -171,8 +171,8 @@ public sealed class ReportWindow : Window
     public void Announce(string text)
     {
         if (_listening) return;
-        _answer.Text = text;
         _eyes.Emotion = Mood.Serious;
+        State(text, Mood.Serious);
         Say(text);
     }
 
@@ -180,6 +180,7 @@ public sealed class ReportWindow : Window
     {
         _wanted = true;
         _motion++;
+        _pill?.Close(); _pill = null; // jawabannya sudah ada di widget
         Tick(); _tick.Start();
         // Disembunyikan dulu sebelum Show, supaya tidak berkedip penuh satu frame.
         foreach (var (w, _) in Widgets)
@@ -207,7 +208,7 @@ public sealed class ReportWindow : Window
         _tick.Stop();
         var id = ++_motion;
         foreach (var (w, origin) in Widgets) Hud.Conceal((FrameworkElement)w.Content, origin);
-        await Task.Delay(280);
+        await Task.Delay(Hud.Ms(280));
         if (id == _motion && !_closed) HideAll();
     }
 
@@ -217,6 +218,7 @@ public sealed class ReportWindow : Window
         StopSpeech();
         Duck(false);
         _eyes.Set(Mood.Idle);
+        _pill?.Close(); _pill = null;
     }
 
     public void Destroy()
@@ -231,6 +233,16 @@ public sealed class ReportWindow : Window
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     private bool _listening;
 
+    private VoicePill? _pill; // hanya untuk Ctrl+Alt+J selagi widget tertutup
+
+    /// <summary>Perbarui teks dan mata di widget, dan di kapsul kalau sedang dipakai.</summary>
+    private void State(string? text, Mood mood)
+    {
+        if (text != null) _answer.Text = text;
+        _eyes.Set(mood);
+        _pill?.Update(text, mood, _eyes.Emotion);
+    }
+
     private int _turn; // jawaban lama diabaikan kalau user sudah bertanya lagi
 
     private static void Duck(bool on) => (Application.Current as App)?.Audio.SetDucked(on);
@@ -240,15 +252,14 @@ public sealed class ReportWindow : Window
         var turn = ++_turn;
         StopSpeech();
         _eyes.Emotion = Mood.Idle;
-        _answer.Text = q + "\nThinking…";
-        _eyes.Set(Mood.Thinking);
+        State(q + "\nThinking…", Mood.Thinking);
         var clock = Stopwatch.StartNew();
         var raw = await Jarvis.AskAsync(q);
         Logger.Info($"Voice timing: AI {clock.ElapsedMilliseconds} ms");
         if (_closed || turn != _turn) return;
         var (mood, a) = AvaEyes.Parse(raw);
         _eyes.Emotion = mood;
-        _answer.Text = q + "\n\n" + a;
+        State(q + "\n\n" + a, Mood.Thinking);
         Say(a);
         ShowAgendaLocal(); // tugas baru dari AI langsung muncul
     }
@@ -259,7 +270,7 @@ public sealed class ReportWindow : Window
         ShowAgenda(items, problem);
     }
 
-    /// <summary>Hold J to talk (max 20 s); a short tap opens the text box.</summary>
+    /// <summary>Hold J to talk (max 20 s). Widgets stay closed; if they are already open, a tap focuses the text box.</summary>
     public async Task TalkAsync()
     {
         if (_listening) return;
@@ -267,6 +278,7 @@ public sealed class ReportWindow : Window
         try
         {
             var turn = ++_turn; // memotong jawaban sebelumnya
+            _pill = _wanted ? null : VoicePill.Open();
             StopSpeech();
             _ = Hub.WarmUpGroqAsync();
             var audio = new MemoryStream();
@@ -278,8 +290,7 @@ public sealed class ReportWindow : Window
                 mic.DataAvailable += (_, e) => writer.Write(e.Buffer, 0, e.BytesRecorded);
                 mic.RecordingStopped += (_, _) => stopped.TrySetResult();
                 mic.StartRecording();
-                _answer.Text = "Listening… (release J to send)";
-                _eyes.Set(Mood.Listening);
+                State("Listening… (release J to send)", Mood.Listening);
                 while (!_closed && (GetAsyncKeyState('J') & 0x8000) != 0 && clock.Elapsed.TotalSeconds < 20)
                 {
                     // Musik diturunkan hanya kalau tombol benar-benar ditahan.
@@ -291,20 +302,25 @@ public sealed class ReportWindow : Window
                 mic.StopRecording();
                 await stopped.Task;
                 clock.Restart();
-                if (held < 300) { _listening = false; Duck(false); _eyes.Set(Mood.Idle); _answer.Text = ""; FocusAsk(); return; }
+                if (held < 300)
+                {
+                    _listening = false; Duck(false);
+                    if (_pill == null) { State("", Mood.Idle); FocusAsk(); }
+                    else { State("Hold Ctrl+Alt+J while you talk.", Mood.Idle); _pill.CloseAfter(2500); }
+                    return;
+                }
             }
             _listening = false; // boleh memotong selagi AI berpikir atau bicara
             if (_closed) return;
-            _answer.Text = "Transcribing…";
-            _eyes.Set(Mood.Thinking);
+            State("Transcribing…", Mood.Thinking);
             var q = await Hub.TranscribeAsync(audio.ToArray());
             Logger.Info($"Voice timing: transcribe {clock.ElapsedMilliseconds} ms");
             if (_closed || turn != _turn) return;
             if (string.IsNullOrWhiteSpace(q))
             {
                 Duck(false);
-                _eyes.Set(Mood.Offline);
-                _answer.Text = "I could not hear that. Check the API key, microphone and internet.";
+                State("I could not hear that. Check the API key, microphone and internet.", Mood.Offline);
+                _pill?.CloseAfter(7000);
             }
             else await SendAsync(q);
         }
@@ -313,8 +329,8 @@ public sealed class ReportWindow : Window
             Logger.Warn("Mic failed: " + ex.GetType().Name);
             _listening = false;
             Duck(false);
-            _eyes.Set(Mood.Offline);
-            if (!_closed) _answer.Text = "The microphone cannot be used.";
+            if (!_closed) State("The microphone cannot be used.", Mood.Offline);
+            _pill?.CloseAfter(7000);
         }
     }
 
@@ -424,13 +440,14 @@ public sealed class ReportWindow : Window
         StopSpeech();
         Duck(true); // tetap pelan selama suara disiapkan
         var id = _speech;
-        _eyes.Set(Mood.Speaking);
+        State(null, Mood.Speaking);
         var result = await AvaVoice.SpeakAsync(text);
         if (id != _speech || _closed) return;
-        if (result == VoiceResult.Done) { Duck(false); _eyes.Set(_eyes.Emotion); }
+        if (result == VoiceResult.Done) { Duck(false); State(null, _eyes.Emotion); _pill?.CloseAfter(3000); }
         if (result != VoiceResult.Failed) return;
         Duck(false);
-        _eyes.Set(Mood.Offline); // belum ada rekaman: cukup teks, tidak ganti suara
+        State(null, Mood.Offline); // belum ada rekaman: cukup teks, tidak ganti suara
+        _pill?.CloseAfter(9000);
     }
 
     private static TextBlock Heading(string t)

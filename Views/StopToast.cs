@@ -56,13 +56,13 @@ internal static class StopToast
         await Task.Delay(delay);
         if (closed) return;
         Hud.Reveal(capsule, new Point(.5, 0));
-        drain.BeginAnimation(ScaleTransform.ScaleXProperty, Hud.Anim(0, 1900, 200, new SineEase()));
+        drain.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(1900)) { BeginTime = TimeSpan.FromMilliseconds(200) });
         await Task.Delay(900);
         eyes.Set(Mood.Asleep);
         await Task.Delay(1200);
         if (closed) return;
         Hud.Conceal(capsule, new Point(.5, 0));
-        await Task.Delay(280);
+        await Task.Delay(Hud.Ms(280));
         if (!closed) window.Close();
     }
 }

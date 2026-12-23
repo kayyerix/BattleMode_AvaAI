@@ -3,7 +3,7 @@ Ctrl+Alt+B      intro
 Ctrl+Alt+X      stop semua
 Ctrl+Alt+M      player
 Ctrl+Alt+R      tampil / sembunyi 3 widget (suara AI tetap jalan)
-Ctrl+Alt+J      Ava (tekan = ketik, tahan = bicara)
+Ctrl+Alt+J      Ava: tahan lalu bicara (widget tidak ikut terbuka)
 Ctrl+Alt+N / P  lagu berikut / sebelumnya
 Ctrl+Alt+Space  pause
 

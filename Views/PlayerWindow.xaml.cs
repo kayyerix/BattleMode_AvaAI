@@ -83,9 +83,9 @@ public partial class PlayerWindow : Window
     private void Animate(double from, double to, Action? done = null)
     {
         var ease = new CubicEase { EasingMode = to > from ? EasingMode.EaseOut : EasingMode.EaseIn };
-        var fade = new DoubleAnimation(from, to, TimeSpan.FromSeconds(0.32)) { EasingFunction = ease };
+        var fade = new DoubleAnimation(from, to, Hud.Span(320)) { EasingFunction = ease };
         // hanya membesar sedikit, supaya menyambung dengan panel intro yang menciut di posisi ini
-        var grow = new DoubleAnimation(.9 + .1 * from, .9 + .1 * to, TimeSpan.FromSeconds(0.32)) { EasingFunction = ease };
+        var grow = new DoubleAnimation(.9 + .1 * from, .9 + .1 * to, Hud.Span(320)) { EasingFunction = ease };
         if (done != null) fade.Completed += (_, _) => done();
         Pop.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
         Pop.BeginAnimation(ScaleTransform.ScaleYProperty, grow);

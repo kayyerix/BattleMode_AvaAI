@@ -173,7 +173,7 @@ public partial class App : Application
         BuildTray();
         BindHotkeys();
         _hotkey.Bind("Ctrl+Alt+R", ToggleReport);
-        _hotkey.Bind("Ctrl+Alt+J", () => { ShowReport(false); _ = _report!.TalkAsync(); });
+        _hotkey.Bind("Ctrl+Alt+J", () => _ = Report().TalkAsync());
         _ = PrepareAsync(HasArg(args, "--startup"));
         StartReminders();
         Microsoft.Win32.SystemEvents.SessionSwitch += OnSession;
@@ -295,7 +295,7 @@ public partial class App : Application
             {
                 ShowPlayer();
                 var stops = _stops;
-                await Task.Delay(220); // player dulu, widget menyusul
+                await Task.Delay(Views.Hud.Ms(220)); // player dulu, widget menyusul
                 if (stops == _stops && !_exiting) ShowReport(true);
             };
             window.Closed += (_, _) =>
@@ -336,7 +336,7 @@ public partial class App : Application
         _player?.Dismiss();     // player tidak muncul kosong
         Audio.StopAll();        // voice, sound effects and music
         if (_exiting) return;
-        Views.StopToast.Show(overlay != null ? 260 : 0);
+        Views.StopToast.Show(overlay != null ? Views.Hud.Ms(260) : 0);
         _ = AvaVoice.SpeakAsync(Lines.Stop);
     }
 

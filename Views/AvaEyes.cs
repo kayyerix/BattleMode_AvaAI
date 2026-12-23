@@ -9,7 +9,7 @@ using System.Windows.Shapes;
 
 namespace BattleMode.Views;
 
-internal enum Mood { Idle, Listening, Thinking, Speaking, Asleep, Happy, Excited, Surprised, Curious, Confused, Serious, Annoyed, Sad, Proud, Sleepy, Offline, Love, Laughing, Determined, Shy, Bored, Wink, Ready }
+internal enum Mood { Idle, Listening, Thinking, Speaking, Asleep, Happy, Excited, Surprised, Curious, Confused, Serious, Annoyed, Sad, Proud, Sleepy, Offline, Love, Laughing, Determined, Shy, Bored, Wink }
 
 /// <summary>Wajah Ava: dua mata. Bentuk, kemiringan, dan warna mengikuti emosi.</summary>
 internal sealed class AvaEyes : Viewbox
@@ -75,8 +75,6 @@ internal sealed class AvaEyes : Viewbox
         Mood.Shy => ("M0,0 H40 V8 C40,22 32,28 20,28 C8,28 0,22 0,8 Z", .5, .5, -10, "#FF8FB1"),
         Mood.Bored => ("M0,0 H40 V8 C40,22 32,28 20,28 C8,28 0,22 0,8 Z", .35, .35, 0, "#8FA9AD"),
         Mood.Wink => ("M0,0 H40 V8 C40,22 32,28 20,28 C8,28 0,22 0,8 Z", 1, .1, 0, "#8FF2E2"),
-        // mata menajam dengan kilau bintang: siap tempur
-        Mood.Ready => ("M1,8 C10,0 30,0 39,8 C39,21 31,28 20,28 C9,28 1,21 1,8 Z M20,6 L22.6,12.4 L29,15 L22.6,17.6 L20,24 L17.4,17.6 L11,15 L17.4,12.4 Z", 1.2, 1.2, 13, "#C9FFF5"),
         _ => ("M0,0 H40 V8 C40,22 32,28 20,28 C8,28 0,22 0,8 Z", 1, 1, 0, "#5EE6D0")
     };
 
@@ -92,10 +90,8 @@ internal sealed class AvaEyes : Viewbox
             _eye[i].Data = data;
             _tilt[i].BeginAnimation(RotateTransform.AngleProperty, Ease(i == 0 ? tilt : -tilt));
             _open[i].BeginAnimation(ScaleTransform.ScaleYProperty,
-                mood == Mood.Speaking ? Loop(open[i], open[i] * .72, .22) : mood == Mood.Ready ? Snap(open[i]) : Ease(open[i]));
+                mood == Mood.Speaking ? Loop(open[i], open[i] * .72, .22) : Ease(open[i]));
         }
-        Child.Effect = mood == Mood.Ready
-            ? new System.Windows.Media.Effects.DropShadowEffect { Color = _color.Color, BlurRadius = 14, ShadowDepth = 0 } : null;
         _move.BeginAnimation(TranslateTransform.XProperty, mood == Mood.Thinking ? Loop(-7, 7, .8) : null);
         _move.BeginAnimation(TranslateTransform.YProperty, mood is Mood.Excited or Mood.Happy or Mood.Laughing or Mood.Love ? Loop(0, -5, .28) : null);
         _rest.Stop();
@@ -105,10 +101,6 @@ internal sealed class AvaEyes : Viewbox
     }
 
     private static DoubleAnimation Ease(double to) => new(to, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase() };
-
-    /// <summary>Memejam sekejap lalu membuka dengan pantulan.</summary>
-    private static DoubleAnimation Snap(double to) => new(.08, to, TimeSpan.FromMilliseconds(420))
-        { EasingFunction = new BackEase { Amplitude = .7, EasingMode = EasingMode.EaseOut } };
 
     private void Blink()
     {

@@ -58,7 +58,7 @@ public partial class MainWindow : Window
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         Activate();
-        var open = new BackEase { Amplitude = .3, EasingMode = EasingMode.EaseOut };
+        var open = new QuinticEase { EasingMode = EasingMode.EaseOut };
         Unfold.BeginAnimation(ScaleTransform.ScaleXProperty, Views.Hud.Anim(1, 520, 80, open));
         Unfold.BeginAnimation(ScaleTransform.ScaleYProperty, Views.Hud.Anim(1, 460, 80));
         Stage.BeginAnimation(OpacityProperty, Views.Hud.Anim(1, 350, 360));
@@ -84,7 +84,7 @@ public partial class MainWindow : Window
     {
         if (_ready || _closed || _done || _activated) return;
         _ready = true;
-        _eyes.Set(Views.Mood.Ready);
+        _eyes.Set(Views.Mood.Serious);
         Detail.Text = "Get ready, Sir";
     }
 
@@ -137,7 +137,7 @@ public partial class MainWindow : Window
         Unfold.BeginAnimation(ScaleTransform.ScaleXProperty, Views.Hud.Anim(.55, 340, 60, ease));
         Unfold.BeginAnimation(ScaleTransform.ScaleYProperty, Views.Hud.Anim(.17, 340, 60, ease));
         BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 180, 250));
-        await Task.Delay(450);
+        await Task.Delay(Views.Hud.Ms(450));
         Abort();
     }
 
@@ -230,18 +230,18 @@ public partial class MainWindow : Window
     {
         StopRendering();
         Stage.BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 200));
-        await Task.Delay(210, ct);
+        await Task.Delay(Views.Hud.Ms(210), ct);
         Stage.Visibility = Visibility.Hidden; // cincin berhenti digambar selama perpindahan
         Preparing?.Invoke(this, EventArgs.Empty);
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
         ct.ThrowIfCancellationRequested();
         Shell.CornerRadius = new CornerRadius(28);
         Shell.BeginAnimation(HeightProperty, Views.Hud.Anim(196, 460, 0, new QuinticEase { EasingMode = EasingMode.EaseInOut }));
-        await Task.Delay(470, ct);
+        await Task.Delay(Views.Hud.Ms(470), ct);
         _done = true;
         Completed?.Invoke(this, EventArgs.Empty);
         BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 320));
-        await Task.Delay(340, ct);
+        await Task.Delay(Views.Hud.Ms(340), ct);
         Close();
     }
 
@@ -310,14 +310,14 @@ public partial class MainWindow : Window
             Wave.Children[i].BeginAnimation(OpacityProperty, Views.Hud.Anim(1, 200, 160 + Math.Abs(i - BarCount / 2) * 30));
         if (music) _loudest = 0.05;
 
-        var punch = new DoubleAnimation(1, 1.04, TimeSpan.FromMilliseconds(150)) { AutoReverse = true };
+        var punch = new DoubleAnimation(1, 1.04, Views.Hud.Span(150)) { AutoReverse = true, EasingFunction = new SineEase() };
         Unfold.BeginAnimation(ScaleTransform.ScaleXProperty, punch);
         Unfold.BeginAnimation(ScaleTransform.ScaleYProperty, punch);
 
         Title.Text = "Battle mode active";
         Detail.Text = $"Initialization complete. {_stopKey} stops the music.";
-        Title.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(380)));
-        Detail.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(520)));
+        Title.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Views.Hud.Span(380)));
+        Detail.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Views.Hud.Span(520)));
         _ = CelebrateAsync();
     }
 
@@ -337,7 +337,7 @@ public partial class MainWindow : Window
         ring.RenderTransform = scale;
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, Views.Hud.Anim(1.35, 650, delay));
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, Views.Hud.Anim(1.35, 650, delay));
-        ring.BeginAnimation(OpacityProperty, new DoubleAnimation(.9, 0, TimeSpan.FromMilliseconds(650))
-            { BeginTime = TimeSpan.FromMilliseconds(delay) });
+        ring.BeginAnimation(OpacityProperty, new DoubleAnimation(.9, 0, Views.Hud.Span(650))
+            { BeginTime = Views.Hud.Span(delay) });
     }
 }

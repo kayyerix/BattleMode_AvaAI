@@ -56,10 +56,15 @@ internal static class Hud
         return new PathGeometry(new[] { figure });
     }
 
+    /// <summary>Pengali durasi semua transisi: lebih besar = lebih lambat.</summary>
+    public const double Pace = 1.6;
+    public static int Ms(double ms) => (int)(ms * Pace);
+    public static TimeSpan Span(double ms) => TimeSpan.FromMilliseconds(ms * Pace);
+
     public static DoubleAnimation Anim(double to, double ms, double delay = 0, IEasingFunction? ease = null) =>
-        new(to, TimeSpan.FromMilliseconds(ms))
+        new(to, Span(ms))
         {
-            BeginTime = TimeSpan.FromMilliseconds(delay),
+            BeginTime = Span(delay),
             EasingFunction = ease ?? new CubicEase { EasingMode = EasingMode.EaseOut }
         };
 

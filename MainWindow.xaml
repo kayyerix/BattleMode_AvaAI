@@ -7,7 +7,7 @@
         KeyDown="Window_KeyDown" Loaded="Window_Loaded" Closed="Window_Closed">
     <Grid x:Name="Island" Width="480" Height="500" Margin="0,24,0,0" VerticalAlignment="Top" RenderTransformOrigin="0.5,0">
         <Grid.RenderTransform><ScaleTransform x:Name="Unfold" ScaleX="0.35" ScaleY="0"/></Grid.RenderTransform>
-        <Border x:Name="Shell" CornerRadius="36" BorderThickness="1" BorderBrush="#445EE6D0"/>
+        <Border x:Name="Shell" Height="500" VerticalAlignment="Top" CornerRadius="36" BorderThickness="1" BorderBrush="#445EE6D0"/>
         <!-- Satu sumbu tengah: cincin + mata, hitung mundur di dalam gelombang, judul, status, tombol. -->
         <Grid x:Name="Stage" Margin="32,18,32,0" VerticalAlignment="Top" Opacity="0">
             <Grid.RowDefinitions>

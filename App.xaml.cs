@@ -290,7 +290,14 @@ public partial class App : Application
 
             var window = new MainWindow(Settings.Clone(), Audio, StopKey ?? "Esc", warning);
             window.EmergencyRequested += (_, _) => EmergencyStop("on-screen control");
-            window.Completed += (_, _) => { ShowPlayer(); ShowReport(true); };
+            window.Preparing += (_, _) => { ShowPlayer(reveal: false); Report(); };
+            window.Completed += async (_, _) =>
+            {
+                ShowPlayer();
+                var stops = _stops;
+                await Task.Delay(220); // player dulu, widget menyusul
+                if (stops == _stops && !_exiting) ShowReport(true);
+            };
             window.Closed += (_, _) =>
             {
                 if (!ReferenceEquals(_overlay, window)) return;
@@ -318,6 +325,7 @@ public partial class App : Application
     {
         Logger.Info($"Emergency stop requested ({source}).");
         var overlay = _overlay;
+        _stops++;
         bool busy = _activationRunning || Audio.IsMusicPlaying;
         _overlay = null;
         _activationRunning = false;
@@ -340,14 +348,17 @@ public partial class App : Application
         else ShowPlayer();
     }
 
-    private void ShowPlayer()
+    private int _stops;
+
+    private void ShowPlayer(bool reveal = true)
     {
-        if (_player != null) return;
+        if (_player != null) { if (reveal) _player.Reveal(); return; }
         var window = new PlayerWindow(Audio, () => ChangeSong(false), PlayPause, () => ChangeSong(true),
             () => EmergencyStop("player"), ChangeVolume);
         window.Closed += (_, _) => _player = null;
         _player = window;
         window.Show();
+        if (reveal) window.Reveal();
     }
 
     private void PlayPause()

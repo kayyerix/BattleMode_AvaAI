@@ -19,11 +19,13 @@ public partial class MainWindow : Window
     private readonly CountdownService _countdown = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly string _stopKey;
-    private bool _closed, _done, _activated;
+    private bool _closed, _done, _activated, _ready;
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+    private double _total;
+    private TimeSpan _lastRender;
     private const int BarCount = 41, GapFrom = 13, GapTo = 27; // bilah tengah memberi ruang angka
     private readonly ScaleTransform[] _bars = new ScaleTransform[BarCount];
     private readonly OutputMeter _meter = new();
-    private readonly System.Windows.Threading.DispatcherTimer _wave = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private double _loudest = 0.05, _phase;
     private readonly Views.AvaEyes _eyes = new(112);
 
@@ -31,6 +33,9 @@ public partial class MainWindow : Window
 
     /// <summary>The intro finished; the app switches to the player.</summary>
     public event EventHandler? Completed;
+
+    /// <summary>Sebelum panel menciut: saat yang tepat membuat jendela berikutnya, supaya animasi tidak tersendat.</summary>
+    public event EventHandler? Preparing;
 
     public MainWindow(AppSettings settings, AudioService audio, string stopKey, string? warning)
     {
@@ -54,10 +59,10 @@ public partial class MainWindow : Window
     {
         Activate();
         var open = new BackEase { Amplitude = .3, EasingMode = EasingMode.EaseOut };
-        Unfold.BeginAnimation(ScaleTransform.ScaleXProperty, Views.Hud.Anim(1, 520, 0, open));
-        Unfold.BeginAnimation(ScaleTransform.ScaleYProperty, Views.Hud.Anim(1, 460));
-        Stage.BeginAnimation(OpacityProperty, Views.Hud.Anim(1, 350, 280));
-        _wave.Start();
+        Unfold.BeginAnimation(ScaleTransform.ScaleXProperty, Views.Hud.Anim(1, 520, 80, open));
+        Unfold.BeginAnimation(ScaleTransform.ScaleYProperty, Views.Hud.Anim(1, 460, 80));
+        Stage.BeginAnimation(OpacityProperty, Views.Hud.Anim(1, 350, 360));
+        CompositionTarget.Rendering += OnRender; // selaras dengan layar, bukan timer
         _ = WakeAsync();
         _ = RunSequenceAsync();
     }
@@ -65,14 +70,35 @@ public partial class MainWindow : Window
     /// <summary>Ava bangun selama hitung mundur.</summary>
     private async Task WakeAsync()
     {
-        foreach (var (mood, text, ms) in new[] { (Views.Mood.Asleep, "Waking up", 700), (Views.Mood.Curious, "Checking your agenda", 1100),
-            (Views.Mood.Thinking, "Warming up my voice", 1100), (Views.Mood.Determined, "Get ready, Sir", 1600) })
+        foreach (var (mood, text, ms) in new[] { (Views.Mood.Asleep, "Waking up", 700), (Views.Mood.Surprised, "Waking up", 500),
+            (Views.Mood.Curious, "Checking your agenda", 1100), (Views.Mood.Thinking, "Warming up my voice", 1100) })
         {
-            if (_closed || _done || _activated) return;
+            if (_closed || _done || _activated || _ready) return;
             _eyes.Set(mood); Detail.Text = text;
             await Task.Delay(ms);
         }
+        GetReady();
     }
+
+    private void GetReady()
+    {
+        if (_ready || _closed || _done || _activated) return;
+        _ready = true;
+        _eyes.Set(Views.Mood.Ready);
+        Detail.Text = "Get ready, Sir";
+    }
+
+    private void OnRender(object? sender, EventArgs e)
+    {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        if (now == _lastRender) return;
+        double dt = Math.Min(0.1, (now - _lastRender).TotalSeconds);
+        _lastRender = now;
+        if (_total > 0 && !_activated) DrawArc(1 - _clock.Elapsed.TotalSeconds / _total);
+        DrawWave(dt);
+    }
+
+    private void StopRendering() => CompositionTarget.Rendering -= OnRender;
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
@@ -85,7 +111,7 @@ public partial class MainWindow : Window
     private void Window_Closed(object? sender, EventArgs e)
     {
         _closed = true;
-        _wave.Stop();
+        StopRendering();
         _cts.Cancel();
         if (!_done) AvaVoice.Stop();
         _audio.SetDucked(false);
@@ -104,7 +130,7 @@ public partial class MainWindow : Window
         _done = true; // suara "Standing by" tidak boleh ikut dipotong saat jendela ditutup
         _cts.Cancel();
         AvaVoice.Stop();
-        _wave.Stop();
+        StopRendering();
         _eyes.Set(Views.Mood.Asleep);
         var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
         Stage.BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 200));
@@ -143,9 +169,11 @@ public partial class MainWindow : Window
             if (_settings.VoiceEnabled && !voiceStarted) _ = AnnounceAsync(ct);
 
             int shown = -1;
-            _countdown.Frame += (_, remaining, fraction) =>
+            _total = total;
+            _clock.Restart();
+            _countdown.Frame += (_, remaining, _) =>
             {
-                DrawArc(1 - fraction);
+                if (remaining <= 2) GetReady();
                 if (remaining == shown) return;
                 shown = remaining;
                 CountText.Text = remaining.ToString();
@@ -200,12 +228,16 @@ public partial class MainWindow : Window
     /// <summary>Panel menciut jadi seukuran player, lalu player mengambil alih di posisi yang sama.</summary>
     private async Task HandOffAsync(CancellationToken ct)
     {
-        _wave.Stop();
+        StopRendering();
         Stage.BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 200));
-        await Task.Delay(180, ct);
+        await Task.Delay(210, ct);
+        Stage.Visibility = Visibility.Hidden; // cincin berhenti digambar selama perpindahan
+        Preparing?.Invoke(this, EventArgs.Empty);
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+        ct.ThrowIfCancellationRequested();
         Shell.CornerRadius = new CornerRadius(28);
-        Island.BeginAnimation(HeightProperty, Views.Hud.Anim(196, 420, 0, new CubicEase { EasingMode = EasingMode.EaseInOut }));
-        await Task.Delay(430, ct);
+        Shell.BeginAnimation(HeightProperty, Views.Hud.Anim(196, 460, 0, new QuinticEase { EasingMode = EasingMode.EaseInOut }));
+        await Task.Delay(470, ct);
         _done = true;
         Completed?.Invoke(this, EventArgs.Empty);
         BeginAnimation(OpacityProperty, Views.Hud.Anim(0, 320));
@@ -243,22 +275,21 @@ public partial class MainWindow : Window
                 Opacity = i > GapFrom - 1 && i < GapTo + 1 ? 0 : 1
             });
         }
-        _wave.Tick += (_, _) => DrawWave();
     }
 
     /// <summary>Gelombang simetris dari tengah; mengikuti keras suara, atau berdenyut pelan saat hening.</summary>
-    private void DrawWave()
+    private void DrawWave(double dt)
     {
         double peak = _audio.IsMusicPlaying ? _meter.Peak : 0;
-        _loudest = Math.Max(Math.Max(peak, _loudest * 0.995), 0.05);
+        _loudest = Math.Max(Math.Max(peak, _loudest * Math.Pow(0.86, dt)), 0.05);
         double level = peak / _loudest;
-        _phase += 0.18;
+        _phase += 5.5 * dt;
         for (int i = 0; i < BarCount; i++)
         {
             double d = Math.Abs(i - BarCount / 2) / (BarCount / 2.0); // 0 tengah, 1 ujung
             double ripple = 0.5 + 0.5 * Math.Sin(_phase - d * 9);
             double target = 0.08 + (1 - 0.7 * d) * (0.14 * ripple + 0.78 * level * level * (0.4 + 0.6 * ripple));
-            _bars[i].ScaleY = Math.Max(target, _bars[i].ScaleY * 0.84);
+            _bars[i].ScaleY = Math.Max(target, _bars[i].ScaleY * Math.Pow(0.005, dt));
         }
     }
 
@@ -287,7 +318,17 @@ public partial class MainWindow : Window
         Detail.Text = $"Initialization complete. {_stopKey} stops the music.";
         Title.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(380)));
         Detail.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(520)));
-        _eyes.Set(Views.Mood.Excited);
+        _ = CelebrateAsync();
+    }
+
+    private async Task CelebrateAsync()
+    {
+        foreach (var (mood, ms) in new[] { (Views.Mood.Happy, 1000), (Views.Mood.Wink, 450), (Views.Mood.Happy, 0) })
+        {
+            if (_closed || _done) return;
+            _eyes.Set(mood);
+            await Task.Delay(ms);
+        }
     }
 
     private static void Shockwave(Ellipse ring, double delay)

@@ -46,7 +46,7 @@ public sealed class ReportWindow : Window
         Left = area.Left + 24; Top = area.Top + 24;
 
         // Widget 1, kiri atas: agenda.
-        var agenda = new ScrollViewer { Content = _agenda, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var agenda = new ScrollViewer { Content = _agenda, Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Content = Card(Heading("Agenda"), _next, agenda);
 
         // Widget 2, kanan atas: jam di dalam cincin detik, tanggal, cuaca.
@@ -181,6 +181,13 @@ public sealed class ReportWindow : Window
         _wanted = true;
         _motion++;
         Tick(); _tick.Start();
+        // Disembunyikan dulu sebelum Show, supaya tidak berkedip penuh satu frame.
+        foreach (var (w, _) in Widgets)
+        {
+            var content = (FrameworkElement)w.Content;
+            content.BeginAnimation(OpacityProperty, null);
+            content.Opacity = 0;
+        }
         SetOpacity(1); ShowAll();
         var delay = 0;
         foreach (var (w, origin) in Widgets) { Hud.Reveal((FrameworkElement)w.Content, origin, delay); delay += 110; }

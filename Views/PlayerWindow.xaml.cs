@@ -21,7 +21,7 @@ public partial class PlayerWindow : Window
     private string? _shownPath = "";
     private double _loudest = 0.05, _scrollX;
     private int _messageFrames;
-    private bool _dismissing;
+    private bool _dismissing, _revealed;
 
     public PlayerWindow(AudioService audio, Action previous, Action playPause, Action next, Action stop,
         Action<double> changeVolume)
@@ -59,10 +59,16 @@ public partial class PlayerWindow : Window
             _messageFrames = 30;
         };
 
-        Loaded += (_, _) => Animate(0, 1);
         _timer.Tick += (_, _) => Draw();
         Closed += (_, _) => _timer.Stop();
         _timer.Start();
+    }
+
+    public void Reveal()
+    {
+        if (_revealed || _dismissing) return;
+        _revealed = true;
+        Animate(0, 1);
     }
 
     /// <summary>Shrinks away, then closes.</summary>
@@ -70,7 +76,8 @@ public partial class PlayerWindow : Window
     {
         if (_dismissing) return;
         _dismissing = true;
-        Animate(1, 0, Close);
+        if (_revealed) Animate(1, 0, Close);
+        else Close();
     }
 
     private void Animate(double from, double to, Action? done = null)

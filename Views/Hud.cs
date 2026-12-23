@@ -66,13 +66,14 @@ internal static class Hud
     /// <summary>Muncul dari tepi asalnya (origin) sambil membesar sedikit.</summary>
     public static void Reveal(FrameworkElement element, Point origin, double delay = 0)
     {
-        var scale = new ScaleTransform(.82, .82);
+        delay += 60; // beri jendela waktu menggambar dulu
+        var scale = new ScaleTransform(.92, .92);
         element.RenderTransform = scale;
         element.RenderTransformOrigin = origin;
         element.BeginAnimation(UIElement.OpacityProperty, null);
         element.Opacity = 0;
-        element.BeginAnimation(UIElement.OpacityProperty, Anim(1, 280, delay));
-        var grow = Anim(1, 460, delay, new BackEase { Amplitude = .35, EasingMode = EasingMode.EaseOut });
+        element.BeginAnimation(UIElement.OpacityProperty, Anim(1, 340, delay));
+        var grow = Anim(1, 480, delay, new QuinticEase { EasingMode = EasingMode.EaseOut });
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
     }
@@ -85,7 +86,7 @@ internal static class Hud
         element.RenderTransformOrigin = origin;
         var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
         element.BeginAnimation(UIElement.OpacityProperty, Anim(0, 240, delay, ease));
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, Anim(.82, 260, delay, ease));
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(.82, 260, delay, ease));
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, Anim(.92, 260, delay, ease));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(.92, 260, delay, ease));
     }
 }
